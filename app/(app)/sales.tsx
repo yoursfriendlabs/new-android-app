@@ -30,7 +30,8 @@ import { SurfaceCard } from '@/src/shared/ui/SurfaceCard';
 import { StickyActionBar } from '@/src/shared/ui/StickyActionBar';
 import { formatCurrency, prettyDate } from '@/src/shared/lib/format';
 import { partyInitials } from '@/src/features/parties/lib/party';
-import { billDue, billPaid } from '@/src/shared/lib/bill-status';
+import { apiBillStatus, billDue, billPaid } from '@/src/shared/lib/bill-status';
+import { paidMoreThanBillMessage } from '@/src/shared/lib/bill-rules';
 import { buildReceiptHtml } from '@/src/shared/lib/receipt';
 import { shareHtmlAsPdf } from '@/src/shared/lib/report-pdf';
 import {
@@ -232,7 +233,9 @@ export default function DetailedSalesScreen() {
   }
 
   const paymentFields = useFieldErrors(() => ({
-    amountReceived: nonNegativeNumber(amountReceivedDraft, 'An amount received cannot be negative.'),
+    amountReceived:
+      nonNegativeNumber(amountReceivedDraft, 'An amount received cannot be negative.') ||
+      paidMoreThanBillMessage(Number(amountReceivedDraft || 0), Number(selectedSale?.grandTotal || 0)),
     bankId: paymentMethod === 'bank' && !bankId ? 'Choose which bank account received this.' : '',
   }), selectedSale?.id);
 
@@ -245,8 +248,10 @@ export default function DetailedSalesScreen() {
     if (!submission.tryStart()) return;
     setSaving(true);
     try {
+      const nextReceived = Number(amountReceivedDraft || 0);
       await salesApi.update(selectedSale.id, {
-        amountReceived: Number(amountReceivedDraft || 0),
+        amountReceived: nextReceived,
+        status: apiBillStatus(Number(selectedSale.grandTotal || 0), nextReceived),
         paymentMethod,
         bankId: paymentMethod === 'bank' ? bankId || undefined : undefined,
       });
@@ -651,10 +656,11 @@ export default function DetailedSalesScreen() {
               title="Payment Settlement"
               subtitle={`Grand Total: ${formatCurrency(Number(selectedSale.grandTotal || 0), currency)} · Remaining Due: ${formatCurrency(selectedDue, currency)}`}>
               <FormField
-                label="Amount Paid So Far (रू)"
+                label="Amount paid so far (रू)"
                 value={amountReceivedDraft}
                 onChangeText={setAmountReceivedDraft}
                 keyboardType="numeric"
+                helperText="Type the new total, not only today's payment. 400 already in, plus 200 more, is 600."
                 error={paymentFields.errors.amountReceived}
               />
               <PaymentMethodSelector

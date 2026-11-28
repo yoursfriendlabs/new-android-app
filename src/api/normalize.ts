@@ -698,6 +698,7 @@ export function normalizeServiceItem(raw: unknown): ServiceItem {
     conversionRate: asNumber(record.conversionRate, 0),
     unitPrice,
     taxRate: asNumber(record.taxRate, 0),
+    discount: asNumber(record.discount, 0),
     lineTotal: asNumber(record.lineTotal, quantity * unitPrice),
   };
 }

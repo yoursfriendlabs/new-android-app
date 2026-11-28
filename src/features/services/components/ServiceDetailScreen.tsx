@@ -301,6 +301,7 @@ export function ServiceDetailScreen({ serviceId }: ServiceDetailScreenProps) {
         payload.laborTotal = totals.laborTotal;
         payload.partsTotal = totals.partsTotal;
         payload.taxTotal = totals.taxTotal;
+        payload.discount = totals.discountTotal;
         payload.discountTotal = totals.discountTotal;
         payload.grandTotal = totals.grandTotal;
       } else {

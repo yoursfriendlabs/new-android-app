@@ -29,7 +29,9 @@ export function usePosTotals(value: PosDraft) {
   }, [value.items, value.taxOverride]);
 
   const grandTotal = useMemo(() => {
-    return Math.max(0, subTotal + taxTotal - Number(value.discount || 0));
+    const pre = subTotal + taxTotal;
+    const discount = Math.min(Math.max(Number(value.discount || 0), 0), pre);
+    return Math.max(0, pre - discount);
   }, [subTotal, taxTotal, value.discount]);
 
   const cartItemCount = useMemo(

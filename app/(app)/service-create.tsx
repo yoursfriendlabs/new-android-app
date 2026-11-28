@@ -91,6 +91,7 @@ function createLine(itemType: 'labor' | 'part'): DraftServiceLine {
     unitType: 'primary',
     unitPrice: 0,
     taxRate: itemType === 'part' ? 13 : 0,
+    discount: 0,
   };
 }
 
@@ -156,7 +157,7 @@ export default function ServiceCreateScreen() {
       computeSubTotal(
         draft.value.items
           .filter((item) => item.itemType === 'labor')
-          .map((item) => ({ quantity: item.quantity, unitPrice: item.unitPrice, taxRate: item.taxRate })),
+          .map((item) => ({ quantity: item.quantity, unitPrice: item.unitPrice, taxRate: item.taxRate, discount: item.discount })),
       ),
     [draft.value.items],
   );
@@ -165,21 +166,27 @@ export default function ServiceCreateScreen() {
       computeSubTotal(
         draft.value.items
           .filter((item) => item.itemType === 'part')
-          .map((item) => ({ quantity: item.quantity, unitPrice: item.unitPrice, taxRate: item.taxRate })),
+          .map((item) => ({ quantity: item.quantity, unitPrice: item.unitPrice, taxRate: item.taxRate, discount: item.discount })),
       ),
     [draft.value.items],
   );
   const subTotal = useMemo(
     () =>
-      computeSubTotal(draft.value.items.map((item) => ({ quantity: item.quantity, unitPrice: item.unitPrice, taxRate: item.taxRate }))),
+      computeSubTotal(draft.value.items.map((item) => ({ quantity: item.quantity, unitPrice: item.unitPrice, taxRate: item.taxRate, discount: item.discount }))),
     [draft.value.items],
   );
-  const discountTotal = Math.min(Math.max(Number(draft.value.discount ?? 0), 0), subTotal);
   const taxTotal = useMemo(() => {
     if (draft.value.taxOverride !== undefined) return Math.max(draft.value.taxOverride, 0);
-    return computeTaxTotal(draft.value.items.map((item) => ({ quantity: item.quantity, unitPrice: item.unitPrice, taxRate: item.taxRate })));
+    return computeTaxTotal(draft.value.items.map((item) => ({
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      taxRate: item.taxRate,
+      discount: item.discount,
+    })));
   }, [draft.value.items, draft.value.taxOverride]);
-  const grandTotal = Math.round(Math.max(subTotal + taxTotal - discountTotal, 0) * 100) / 100;
+  const preDiscount = subTotal + taxTotal;
+  const discountTotal = Math.min(Math.max(Number(draft.value.discount ?? 0), 0), preDiscount);
+  const grandTotal = Math.round(Math.max(preDiscount - discountTotal, 0) * 100) / 100;
   const payment = useMemo(
     () => calculateServicePayment(grandTotal, draft.value.receivedTotal),
     [draft.value.receivedTotal, grandTotal],
@@ -211,7 +218,7 @@ export default function ServiceCreateScreen() {
 
   const lineFields = useFieldErrors<keyof ReturnType<typeof serviceDraftLineErrors>>(() => editingLine ? serviceDraftLineErrors(editingLine) : {}, lineModalVisible);
   const fields = useFieldErrors<string>(() => ({
-    customer: draft.value.customer?.id ? '' : 'Select a customer before saving the service order.',
+    customer: '',
     bankId: draft.value.paymentMethod === 'bank' && payment.receivedTotal > 0 && !draft.value.bankId
       ? 'Choose a bank account for bank payments.' : '',
     receivedTotal: nonNegativeNumber(draft.value.receivedTotal),
@@ -287,14 +294,12 @@ export default function ServiceCreateScreen() {
 
     if (!fields.check()) {
       setFormError(fields.first);
-      const detailsInvalid = !draft.value.customer?.id || (orderAttributes ?? []).some(
+      const detailsInvalid = (orderAttributes ?? []).some(
         (attribute) => attribute.required && !String(draft.value.attributes[attribute.key] ?? '').trim(),
       );
       setStepIndex(detailsInvalid ? 0 : 1);
       return;
     }
-    if (!draft.value.customer?.id) return;
-
     if (!submission.tryStart()) return;
     try {
       // A picture that will not upload is a picture problem, not a save problem.
@@ -306,10 +311,11 @@ export default function ServiceCreateScreen() {
         return;
       }
 
+      const customer = draft.value.customer;
       const payload = {
-        partyId: draft.value.customer.id,
-        partyName: draft.value.customer.name,
-        customerName: draft.value.customer.name,
+        partyId: customer?.id || null,
+        partyName: customer?.name || '',
+        customerName: customer?.name || 'Walk-in',
         orderNo: draft.value.orderNo,
         status: draft.value.status,
         serviceType: draft.value.serviceType,
@@ -331,6 +337,7 @@ export default function ServiceCreateScreen() {
         partsTotal,
         subTotal,
         taxTotal,
+        discount: discountTotal,
         discountTotal,
         grandTotal,
         receivedTotal: payment.receivedTotal,
@@ -347,6 +354,7 @@ export default function ServiceCreateScreen() {
               : 0,
           unitPrice: item.unitPrice,
           taxRate: item.taxRate,
+          discount: Number(item.discount || 0),
           lineTotal: computeLineTotal(item),
         })),
       };
@@ -363,9 +371,9 @@ export default function ServiceCreateScreen() {
         {
           id: '',
           orderNo: draft.value.orderNo,
-          partyId: draft.value.customer.id,
-          partyName: draft.value.customer.name,
-          customerName: draft.value.customer.name,
+          partyId: customer?.id,
+          partyName: customer?.name || 'Walk-in',
+          customerName: customer?.name || 'Walk-in',
           status: draft.value.status,
           serviceType: draft.value.serviceType,
           storeType: draft.value.serviceType,
@@ -394,13 +402,13 @@ export default function ServiceCreateScreen() {
           })),
         } as any,
         businessProfile,
-        draft.value.customer,
+        customer ?? undefined,
         selectedBank?.name
       );
 
       setReceipt({
         title: draft.value.orderNo,
-        subtitle: draft.value.customer.name,
+        subtitle: customer?.name || 'Walk-in',
         html: receiptInput.html,
         data: receiptInput.input,
       });
@@ -408,7 +416,7 @@ export default function ServiceCreateScreen() {
       if (result.data) {
         await cacheRecentServices([normalizeService(unwrapEntity(result.data))]);
         // Parts used, the customer's balance and the job list all changed.
-        await invalidateAfterBill(queryClient, [draft.value.customer.id]);
+        await invalidateAfterBill(queryClient, customer?.id ? [customer.id] : []);
       }
 
       await draft.reset(createEmptyServiceDraft());
@@ -501,7 +509,7 @@ export default function ServiceCreateScreen() {
       ) : null}
 
       {stepIndex === 0 ? (
-        <SurfaceCard title="Customer Details" subtitle="Select a customer to associate with this service order.">
+        <SurfaceCard title="Customer" subtitle="Pick a customer, or leave it as a walk-in.">
           {draft.value.customer ? (
             <View style={styles.selectedCustomerCard}>
               <View style={styles.customerAvatarLarge}>
@@ -807,13 +815,13 @@ export default function ServiceCreateScreen() {
         <SurfaceCard title="Payment & Advance" subtitle="Record advance received or mark for payment on delivery.">
           <PercentAmountField
             label="Discount"
-            base={subTotal}
+            base={preDiscount}
             amount={discountTotal}
             onChangeAmount={(discount) => draft.setValue((current) => ({ ...current, discount: discount ?? 0 }))}
           />
           <PercentAmountField
             label="Tax"
-            base={Math.max(subTotal - discountTotal, 0)}
+            base={subTotal}
             amount={taxTotal}
             helperText={draft.value.taxOverride === undefined ? 'From item tax rates' : undefined}
             onChangeAmount={(taxOverride) => draft.setValue((current) => ({ ...current, taxOverride }))}
@@ -1032,10 +1040,6 @@ export default function ServiceCreateScreen() {
                 void saveService();
                 return;
               }
-              if (stepIndex === 0 && !draft.value.customer?.id) {
-                setFormError('Select a customer before continuing.');
-                return;
-              }
               setFormError('');
               setStepIndex((current) => current + 1);
             },
@@ -1150,6 +1154,16 @@ export default function ServiceCreateScreen() {
               value={String(editingLine.taxRate)} error={lineFields.errors.taxRate}
               onChangeText={(val) =>
                 setEditingLine((prev) => (prev ? { ...prev, taxRate: Number(val || 0) } : null))
+              }
+              keyboardType="numeric"
+            />
+            <FormField
+              label="Line discount"
+              value={String(editingLine.discount || '')}
+              error={lineFields.errors.discount}
+              helperText="Taken off this line before tax."
+              onChangeText={(val) =>
+                setEditingLine((prev) => (prev ? { ...prev, discount: Number(val || 0) } : null))
               }
               keyboardType="numeric"
             />

@@ -41,7 +41,8 @@ import { useFieldErrors } from '@/src/shared/hooks/useFieldErrors';
 import { useSubmissionLock } from '@/src/shared/hooks/useSubmissionLock';
 import { invalidateAfterBill, useNextSequences, useParties, useProducts } from '@/src/shared/hooks/useAppQueries';
 import { Screen } from '@/src/shared/layout/Screen';
-import { atMost, nonNegativeNumber } from '@/src/shared/lib/validation';
+import { paidMoreThanBillMessage } from '@/src/shared/lib/bill-rules';
+import { nonNegativeNumber } from '@/src/shared/lib/validation';
 import { formatCurrency } from '@/src/shared/lib/format';
 import { buildReceiptHtml, type ReceiptInput } from '@/src/shared/lib/receipt';
 import { StickyActionBar } from '@/src/shared/ui/StickyActionBar';
@@ -242,7 +243,7 @@ export function PurchaseCreateScreen() {
     items: draft.value.items.length ? '' : 'Add at least one item to the bill.',
     amountPaid:
       nonNegativeNumber(draft.value.amountPaid, 'An amount paid cannot be negative.') ||
-      atMost(draft.value.amountPaid, totals.grandTotal, 'Paid cannot be more than the bill total.'),
+      paidMoreThanBillMessage(Number(draft.value.amountPaid), totals.grandTotal),
     bankId:
       draft.value.paymentMethod === 'bank' && Number(draft.value.amountPaid) > 0 && !draft.value.bankId
         ? 'Choose the bank account the money went out of.'

@@ -9,6 +9,8 @@ export function serviceDraftLineErrors(line: DraftServiceLine) {
     unitPrice: nonNegativeNumber(line.unitPrice, 'A rate cannot be negative.'),
     taxRate: nonNegativeNumber(line.taxRate, 'A tax rate cannot be negative.') ||
       atMost(line.taxRate, 100, 'A tax rate cannot be over 100%.'),
+    discount: nonNegativeNumber(line.discount ?? 0, 'A discount cannot be negative.') ||
+      atMost(line.discount ?? 0, Number(line.quantity || 0) * Number(line.unitPrice || 0), 'A line discount cannot be more than the line.'),
     unitType: line.unitType === 'secondary' && !(Number(line.product?.secondaryConversionRate) > 0)
       ? 'This product has no conversion rate for its second unit.' : '',
   };

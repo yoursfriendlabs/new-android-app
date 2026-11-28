@@ -94,34 +94,15 @@ export interface LedgerStanding {
   currentAmount: number;
 }
 
-<<<<<<< HEAD
 /** What was actually paid on a kind of bill: its total less what is still due. */
 function paidOn(total: unknown, due: unknown) {
   return Math.max(Number(total ?? 0) - Number(due ?? 0), 0);
 }
 
-function toStanding(summary?: PartyStatementSummary): LedgerStanding {
-  // Money taken at the till lives on the bill; payment in/out rows are only
-  // the separate party payments, so cash in/out adds the two together.
-  return {
-    toReceive: Number(summary?.salesDue ?? 0) + Number(summary?.servicesDue ?? 0),
-    toPay: Number(summary?.purchasesDue ?? 0) + Number(summary?.expensesDue ?? 0),
-    cashIn:
-      paidOn(summary?.totalSales, summary?.salesDue) +
-      paidOn(summary?.totalServices, summary?.servicesDue) +
-      Number(summary?.totalPaymentIn ?? 0),
-    cashOut:
-      paidOn(summary?.totalPurchases, summary?.purchasesDue) +
-      paidOn(summary?.totalExpenses, summary?.expensesDue) +
-      Number(summary?.totalPaymentOut ?? 0),
-    currentAmount: Number(summary?.currentAmount ?? 0),
-=======
 /**
  * To receive / to pay are party balances, the same numbers Home and Parties show.
- * Bill dues alone miss opening balances and advance payments, and a payment in
- * settles the oldest bills first, so the dues inside a period often stayed put
- * after a payment was recorded. One party reads its own balance off the
- * statement; everyone reads the all-time totals off the dashboard.
+ * Cash in / cash out are money that actually moved: what was paid on bills, plus
+ * a cash in or cash out that was not on a bill.
  */
 function toStanding(
   summary: PartyStatementSummary | undefined,
@@ -137,10 +118,15 @@ function toStanding(
       };
   return {
     ...balances,
-    cashIn: Number(summary?.totalPaymentIn ?? 0),
-    cashOut: Number(summary?.totalPaymentOut ?? 0),
+    cashIn:
+      paidOn(summary?.totalSales, summary?.salesDue) +
+      paidOn(summary?.totalServices, summary?.servicesDue) +
+      Number(summary?.totalPaymentIn ?? 0),
+    cashOut:
+      paidOn(summary?.totalPurchases, summary?.purchasesDue) +
+      paidOn(summary?.totalExpenses, summary?.expensesDue) +
+      Number(summary?.totalPaymentOut ?? 0),
     currentAmount,
->>>>>>> fix-ledger-pos-bill-issues
   };
 }
 

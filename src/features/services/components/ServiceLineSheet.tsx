@@ -60,6 +60,14 @@ export function ServiceLineSheet({
       ? nonNegativeNumber(line.taxRate, 'A tax rate cannot be negative.') ||
         atMost(line.taxRate, 100, 'A tax rate cannot be over 100%.')
       : '',
+    discount: line
+      ? nonNegativeNumber(line.discount, 'A discount cannot be negative.') ||
+        atMost(
+          line.discount,
+          Number(line.quantity || 0) * Number(line.unitPrice || 0),
+          'A line discount cannot be more than the line.',
+        )
+      : '',
     unitType:
       line?.unitType === 'secondary' && !(Number(product?.secondaryConversionRate ?? 0) > 0)
         ? 'This product has no conversion rate for its second unit.'
@@ -168,6 +176,15 @@ export function ServiceLineSheet({
             keyboardType="numeric"
             helperText="Leave at 0 if you do not charge VAT on this line."
             error={fields.errors.taxRate}
+          />
+
+          <FormField
+            label="Line discount"
+            value={String(line.discount || '')}
+            onChangeText={(value) => onChange({ ...line, discount: Number(value || 0) })}
+            keyboardType="numeric"
+            helperText="Taken off this line before tax. Leave blank for none."
+            error={fields.errors.discount}
           />
 
           <View style={styles.totalBox}>
