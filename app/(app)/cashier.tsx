@@ -30,6 +30,7 @@ import { SearchField } from '@/src/shared/ui/SearchField';
 import { useBanks, useSalesList, useTables, useCategories } from '@/src/shared/hooks/useAppQueries';
 import { formatCurrency } from '@/src/shared/lib/format';
 import { apiBillStatus, billDue } from '@/src/shared/lib/bill-status';
+import { runningReceived } from '@/src/shared/lib/bill-rules';
 import { findOpenTableOrder, isOpenCafeOrder } from '@/src/features/cafe/lib/cafeOrders';
 import { buildReceiptHtml, type ReceiptInput } from '@/src/shared/lib/receipt';
 import { computeLineTotal } from '@/src/shared/lib/totals';
@@ -157,7 +158,9 @@ export default function CashierScreen() {
       setSaleDetails(fullSale);
       setDiscount(String(fullSale.discount || 0));
       setTaxRate(String(fullSale.items?.[0]?.taxRate || 0));
-      setAmountReceived(String(fullSale.grandTotal || 0));
+      const already = Number(fullSale.amountReceived || 0);
+      const dueNow = Math.max(Number(fullSale.grandTotal || 0) - already, 0);
+      setAmountReceived(String(Number(dueNow.toFixed(2))));
     } catch (err) {
       toast.error('Unable to fetch billing details.');
       setSelectedTable(null);
@@ -187,8 +190,11 @@ export default function CashierScreen() {
   }, [saleDetails, discount, taxRate]);
 
   // Cash Selection Pad choices
+  const alreadyPaid = Number(saleDetails?.amountReceived || 0);
+  const balanceDue = Math.max(localTotals.grandTotal - alreadyPaid, 0);
+
   const cashPadAmounts = useMemo(() => {
-    const total = localTotals.grandTotal;
+    const total = balanceDue;
     if (total <= 0) return [];
     const choices = [50, 100, 500, 1000];
     const rounded = choices.map((opt) => Math.ceil(total / opt) * opt);
@@ -196,7 +202,7 @@ export default function CashierScreen() {
       .filter((v) => v >= total)
       .sort((a, b) => a - b);
     return unique.slice(0, 5);
-  }, [localTotals.grandTotal]);
+  }, [balanceDue]);
 
   const handleReleaseTable = async () => {
     if (!selectedTable) return;
@@ -229,7 +235,11 @@ export default function CashierScreen() {
     taxRate:
       nonNegativeNumber(taxRate, 'A tax rate cannot be negative.') ||
       atMost(taxRate, 100, 'A tax rate cannot be over 100%.'),
-    amountReceived: nonNegativeNumber(amountReceived, 'Cash received cannot be negative.'),
+    amountReceived:
+      nonNegativeNumber(amountReceived, 'Cash received cannot be negative.') ||
+      (Number(amountReceived || 0) > balanceDue + 0.009
+        ? `Collect no more than the balance still due (${balanceDue.toFixed(2)}).`
+        : ''),
     bankId:
       paymentMethod === 'bank' && Number(amountReceived || 0) > 0 && !bankId
         ? 'Choose which bank account received this.'
@@ -243,7 +253,8 @@ export default function CashierScreen() {
       return;
     }
 
-    const receivedAmt = Number(amountReceived || 0);
+    const collectedNow = Number(amountReceived || 0);
+    const receivedAmt = runningReceived(alreadyPaid, collectedNow);
     const finalTotal = localTotals.grandTotal;
 
     setSubmittingCheckout(true);
@@ -594,7 +605,7 @@ export default function CashierScreen() {
                 taxTotal={localTotals.taxTotal}
                 discountTotal={Number(discount) || 0}
                 grandTotal={localTotals.grandTotal}
-                amountReceived={Number(amountReceived || 0)}
+                amountReceived={runningReceived(alreadyPaid, Number(amountReceived || 0))}
               />
 
               {/* Cash selections pad */}
@@ -607,17 +618,22 @@ export default function CashierScreen() {
                     onPress={() => setAmountReceived(String(amt))}
                   >
                     <Text style={styles.cashChipText}>
-                      {amt === localTotals.grandTotal ? 'Exact' : `रू ${amt}`}
+                      {amt === balanceDue ? 'Balance' : `रू ${amt}`}
                     </Text>
                   </Pressable>
                 ))}
               </View>
 
               <FormField
-                label="Cash Received (रू) *"
+                label="Collect now (रू)"
                 value={amountReceived}
                 keyboardType="numeric"
                 onChangeText={setAmountReceived}
+                helperText={
+                  alreadyPaid > 0
+                    ? `Already paid ${formatCurrency(alreadyPaid)}. This is added to that.`
+                    : 'This is added to anything already paid on the bill.'
+                }
                 error={fields.errors.amountReceived}
               />
 
@@ -898,6 +914,8 @@ const createStyles = (colors: AppPalette) => StyleSheet.create({
     marginBottom: spacing.sm,
   },
   cashChip: {
+    minHeight: 48,
+    justifyContent: 'center',
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
     backgroundColor: colors.backgroundWarm,

@@ -100,6 +100,8 @@ export interface DraftServiceLine {
   unitType: string;
   unitPrice: number;
   taxRate: number;
+  /** Taken off this line before tax. */
+  discount?: number;
 }
 
 export interface ServiceDraft {

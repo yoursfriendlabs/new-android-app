@@ -76,11 +76,28 @@ test('totals add up the way the server does', () => {
   assert.equal(totals.grandTotal, 2030);
 });
 
-test('a discount can never run past the bill', () => {
-  const lines = [{ ...emptyLine('labor'), quantity: 1, unitPrice: 500 }];
+test('a discount can never run past the bill, and it comes off after tax', () => {
+  const lines = [{ ...emptyLine('labor'), quantity: 1, unitPrice: 500, taxRate: 0 }];
   assert.equal(summarizeLines(lines, 900).discountTotal, 500);
   assert.equal(summarizeLines(lines, 900).grandTotal, 0);
   assert.equal(summarizeLines(lines, -50).discountTotal, 0);
+
+  const taxed = [{ ...emptyLine('labor'), quantity: 1, unitPrice: 1000, taxRate: 13 }];
+  const totals = summarizeLines(taxed, 1200);
+  assert.equal(totals.taxTotal, 130);
+  assert.equal(totals.discountTotal, 1130);
+  assert.equal(totals.grandTotal, 0);
+});
+
+test('a service line keeps its own discount, then the bill discount', () => {
+  const line = { ...emptyLine('labor'), quantity: 2, unitPrice: 500, discount: 100, taxRate: 13 };
+  assert.equal(lineTotalOf(line), 900);
+
+  const totals = summarizeLines([line], 50);
+  assert.equal(totals.subTotal, 900);
+  assert.equal(totals.taxTotal, 117);
+  assert.equal(totals.discountTotal, 50);
+  assert.equal(totals.grandTotal, 967);
 });
 
 test('an empty bill totals zero', () => {
@@ -94,7 +111,7 @@ test('an empty bill totals zero', () => {
   });
 });
 
-test('a removed line is sent as a deletion, a new one without an id', () => {
+test('a removed service line is left out, and a new one has no id', () => {
   const original = [
     { id: 'i-1', itemType: 'labor', description: 'Labour', quantity: 1, unitPrice: 1000, taxRate: 0, lineTotal: 1000 },
     { id: 'i-2', itemType: 'part', productId: 'p-1', description: 'Screen', quantity: 1, unitPrice: 500, taxRate: 13, lineTotal: 500 },
@@ -104,12 +121,12 @@ test('a removed line is sent as a deletion, a new one without an id', () => {
 
   const payload = buildItemsPayload(kept, original);
 
-  assert.equal(payload.length, 3);
+  assert.equal(payload.length, 2);
   assert.equal(payload[0].id, 'i-1');
   assert.equal(payload[1].id, undefined);
   assert.equal(payload[1].productId, 'p-9');
   assert.equal(payload[1].lineTotal, 600);
-  assert.deepEqual({ id: payload[2].id, _delete: payload[2]._delete }, { id: 'i-2', _delete: true });
+  assert.equal(payload.some((item) => item._delete), false);
 });
 
 test('a labor line is sent without a product id', () => {

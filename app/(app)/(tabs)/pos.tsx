@@ -28,6 +28,7 @@ import { useToast } from '@/src/shared/feedback/ToastProvider';
 import { haptics } from '@/src/shared/lib/haptics';
 import { SkeletonCardGrid } from '@/src/shared/ui/Skeleton';
 import { apiBillStatus } from '@/src/shared/lib/bill-status';
+import { walkInShortPayment } from '@/src/shared/lib/bill-rules';
 import { buildReceiptHtml } from '@/src/shared/lib/receipt';
 import { resolveUploadMessage, uploadAttachments } from '@/src/shared/lib/uploads';
 import { todayIso } from '@/src/shared/lib/format';
@@ -540,6 +541,16 @@ export default function PosScreen() {
     }
 
     const amountReceived = value.fullyPaid ? grandTotal : value.amountReceived;
+    const walkInProblem = walkInShortPayment({
+      hasCustomer: Boolean(value.party?.id),
+      hasTable: cafeMode && orderType === 'dine_in' && Boolean(activeTableId),
+      amountReceived,
+      grandTotal,
+    });
+    if (walkInProblem) {
+      toast.error(walkInProblem);
+      return;
+    }
     if (value.paymentMethod === 'bank' && amountReceived > 0 && !value.bankId) {
       toast.error('Select a bank account for bank payments.');
       return;
@@ -870,6 +881,7 @@ export default function PosScreen() {
         savingMode={savingMode}
         onToggleUnit={toggleItemUnit}
         cafeMode={cafeMode}
+        allowUnpaidWalkIn={cafeMode && orderType === 'dine_in' && Boolean(activeTableId)}
         value={value}
         setValue={setValue}
         subTotal={subTotal}

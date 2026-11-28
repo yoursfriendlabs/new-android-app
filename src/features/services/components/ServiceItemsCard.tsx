@@ -92,7 +92,8 @@ export function ServiceItemsCard({
                   <View style={styles.lineBottomRow}>
                     <Text style={styles.lineMeta} numberOfLines={1}>
                       {line.quantity} × {formatCurrency(line.unitPrice, currency)}
-                      {line.taxRate > 0 ? ` · ${line.taxRate}% tax` : ''}
+                      {line.discount > 0 ? ` · −${formatCurrency(line.discount, currency)}` : ''}
+                      {line.taxRate > 0 ? ` · VAT ${line.taxRate}%` : ''}
                     </Text>
                     {!locked ? (
                       <View style={styles.lineActions}>
@@ -125,7 +126,9 @@ export function ServiceItemsCard({
         <View style={styles.totals}>
           <TotalRow label="Services" value={formatCurrency(totals.laborTotal, currency)} />
           <TotalRow label="Products" value={formatCurrency(totals.partsTotal, currency)} />
-          {totals.taxTotal > 0 ? <TotalRow label="Tax" value={formatCurrency(totals.taxTotal, currency)} /> : null}
+          {totals.taxTotal > 0 ? (
+            <TotalRow label={vatLabel(lines)} value={formatCurrency(totals.taxTotal, currency)} />
+          ) : null}
           {totals.discountTotal > 0 ? (
             <TotalRow label="Discount" value={`− ${formatCurrency(totals.discountTotal, currency)}`} />
           ) : null}
@@ -134,6 +137,11 @@ export function ServiceItemsCard({
       ) : null}
     </SurfaceCard>
   );
+}
+
+function vatLabel(lines: EditableServiceLine[]) {
+  const rates = [...new Set(lines.map((line) => line.taxRate).filter((rate) => rate > 0))];
+  return rates.length === 1 ? `VAT ${rates[0]}%` : 'VAT';
 }
 
 function TotalRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
@@ -162,7 +170,7 @@ const createStyles = (colors: AppPalette) =>
       alignItems: 'center',
       justifyContent: 'center',
       gap: spacing.xs,
-      minHeight: 46,
+      minHeight: 48,
       borderRadius: radius.md,
       borderWidth: 1,
       borderColor: colors.border,

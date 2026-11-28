@@ -15,6 +15,8 @@ export interface EditableServiceLine {
   conversionRate: number;
   unitPrice: number;
   taxRate: number;
+  /** Taken off this line before tax. Capped at quantity × price. */
+  discount: number;
 }
 
 export interface ServiceItemPayload {
@@ -28,6 +30,7 @@ export interface ServiceItemPayload {
   conversionRate: number;
   unitPrice: number;
   taxRate: number;
+  discount: number;
   lineTotal: number;
 }
 
@@ -57,8 +60,11 @@ function nextKey(prefix: string) {
   return `${prefix}-${keyCounter}-${Date.now()}`;
 }
 
-export function lineTotalOf(line: Pick<EditableServiceLine, 'quantity' | 'unitPrice'>) {
-  return round2(toNumber(line.quantity) * toNumber(line.unitPrice));
+/** Quantity × price, then the line's own discount, never below zero. Tax comes after. */
+export function lineTotalOf(line: Pick<EditableServiceLine, 'quantity' | 'unitPrice' | 'discount'>) {
+  const gross = toNumber(line.quantity) * toNumber(line.unitPrice);
+  const discount = Math.min(Math.max(toNumber(line.discount), 0), Math.max(gross, 0));
+  return round2(Math.max(gross - discount, 0));
 }
 
 /** What the row should be called on screen. */
@@ -85,6 +91,7 @@ export function toEditableLines(items?: ServiceItem[] | null): EditableServiceLi
       conversionRate: toNumber(item.conversionRate),
       unitPrice: toNumber(item.unitPrice),
       taxRate: toNumber(item.taxRate),
+      discount: toNumber(item.discount),
     };
   });
 }
@@ -99,6 +106,7 @@ export function emptyLine(itemType: 'labor' | 'part'): EditableServiceLine {
     conversionRate: 0,
     unitPrice: 0,
     taxRate: 0,
+    discount: 0,
   };
 }
 
@@ -121,6 +129,7 @@ export function applyProductToLine(line: EditableServiceLine, product: Product):
     conversionRate: 0,
     unitPrice: toNumber(product.salePrice),
     taxRate: toNumber(product.taxRate),
+    discount: 0,
   };
 }
 
@@ -163,7 +172,9 @@ export function summarizeLines(lines: EditableServiceLine[], discount = 0): Serv
 
   const subTotal = round2(laborTotal + partsTotal);
   const roundedTax = round2(taxTotal);
-  const discountTotal = Math.min(Math.max(round2(discount), 0), subTotal);
+  // The bill discount comes off after tax, and cannot eat more than the bill.
+  const pre = round2(subTotal + roundedTax);
+  const discountTotal = Math.min(Math.max(round2(discount), 0), pre);
 
   return {
     laborTotal: round2(laborTotal),
@@ -171,7 +182,7 @@ export function summarizeLines(lines: EditableServiceLine[], discount = 0): Serv
     subTotal,
     taxTotal: roundedTax,
     discountTotal,
-    grandTotal: round2(Math.max(subTotal + roundedTax - discountTotal, 0)),
+    grandTotal: round2(Math.max(pre - discountTotal, 0)),
   };
 }
 
@@ -186,6 +197,10 @@ export function findLineProblem(lines: EditableServiceLine[]): string | null {
     }
     if (toNumber(line.unitPrice) < 0) {
       return `The rate for "${lineLabel(line)}" cannot be below zero.`;
+    }
+    const gross = toNumber(line.quantity) * toNumber(line.unitPrice);
+    if (toNumber(line.discount) > gross + 0.009) {
+      return `The discount on "${lineLabel(line)}" is more than the line.`;
     }
     if (line.itemType === 'part' && line.unitType === 'secondary' && !(toNumber(line.conversionRate) > 0)) {
       return `"${lineLabel(line)}" has no conversion rate for its second unit.`;
@@ -211,22 +226,22 @@ export function linesChanged(lines: EditableServiceLine[], original?: ServiceIte
       was.unitType !== line.unitType ||
       was.conversionRate !== line.conversionRate ||
       was.unitPrice !== line.unitPrice ||
-      was.taxRate !== line.taxRate
+      was.taxRate !== line.taxRate ||
+      was.discount !== line.discount
     );
   });
 }
 
 /**
- * The list the server expects: kept lines carry their id, brand new ones carry
- * none, and anything the user pulled off the bill is marked for deletion.
+ * The lines still on the bill. A service edit sends only what remains — the
+ * server drops anything left out. Sales and purchases are the ones that send
+ * `{ id, _delete: true }`.
  */
 export function buildItemsPayload(
   lines: EditableServiceLine[],
-  original?: ServiceItem[] | null,
+  _original?: ServiceItem[] | null,
 ): ServiceItemPayload[] {
-  const keptIds = new Set(lines.map((line) => line.itemId).filter(Boolean) as string[]);
-
-  const kept: ServiceItemPayload[] = lines.map((line) => ({
+  return lines.map((line) => ({
     ...(line.itemId ? { id: line.itemId } : {}),
     itemType: line.itemType,
     description: line.description.trim() || line.productName?.trim() || '',
@@ -236,25 +251,9 @@ export function buildItemsPayload(
     conversionRate: line.unitType === 'secondary' ? toNumber(line.conversionRate) : 0,
     unitPrice: toNumber(line.unitPrice),
     taxRate: toNumber(line.taxRate),
+    discount: Math.min(Math.max(toNumber(line.discount), 0), toNumber(line.quantity) * toNumber(line.unitPrice)),
     lineTotal: lineTotalOf(line),
   }));
-
-  const removed: ServiceItemPayload[] = (original ?? [])
-    .filter((item) => item.id && !keptIds.has(String(item.id)))
-    .map((item) => ({
-      id: String(item.id),
-      _delete: true as const,
-      itemType: (String(item.itemType) === 'part' ? 'part' : 'labor') as 'labor' | 'part',
-      description: String(item.description ?? ''),
-      quantity: toNumber(item.quantity),
-      unitType: String(item.unitType || 'primary'),
-      conversionRate: toNumber(item.conversionRate),
-      unitPrice: toNumber(item.unitPrice),
-      taxRate: toNumber(item.taxRate),
-      lineTotal: toNumber(item.lineTotal),
-    }));
-
-  return [...kept, ...removed];
 }
 
 /**

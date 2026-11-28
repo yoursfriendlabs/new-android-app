@@ -11,6 +11,7 @@ import { FieldError } from '@/src/shared/forms/FieldError';
 import { FormField } from '@/src/shared/forms/FormField';
 import { PaymentMethodSelector } from '@/src/shared/forms/PaymentMethodSelector';
 import { PercentAmountField } from '@/src/shared/forms/PercentAmountField';
+import { walkInShortPayment } from '@/src/shared/lib/bill-rules';
 import { formatCurrency } from '@/src/shared/lib/format';
 import { getAttachmentLabel, isImageAttachment } from '@/src/shared/lib/uploads';
 import { partyInitials } from '@/src/features/parties/lib/party';
@@ -31,6 +32,8 @@ interface PosCheckoutSheetProps {
   savingMode?: 'save' | 'print' | null;
   onToggleUnit: (productId: string, unitType: 'primary' | 'secondary') => void;
   cafeMode?: boolean;
+  /** A dine-in table can stay due with no customer. A walk-in cannot. */
+  allowUnpaidWalkIn?: boolean;
   value: PosDraft;
   setValue: (updater: (current: PosDraft) => PosDraft) => void;
   subTotal: number;
@@ -51,6 +54,7 @@ export function PosCheckoutSheet({
   busy = false,
   savingMode,
   onToggleUnit,
+  allowUnpaidWalkIn = false,
   cafeMode = false,
   grandTotal,
   onAddImage,
@@ -93,11 +97,20 @@ export function PosCheckoutSheet({
     (attribute) => attribute.required && !String(value.attributes[attribute.key] ?? '').trim(),
   );
 
+  const taxRates = [...new Set(value.items.map((item) => Number(item.taxRate || 0)).filter((rate) => rate > 0))];
+  const vatLabel = taxRates.length === 1 ? `VAT ${taxRates[0]}%` : 'VAT';
+
   const fields = useFieldErrors(() => ({
     bankId:
       value.paymentMethod === 'bank' && tendered > 0 && !value.bankId
         ? 'Choose which bank account received this.'
         : '',
+    walkIn: walkInShortPayment({
+      hasCustomer: Boolean(value.party?.id),
+      hasTable: allowUnpaidWalkIn,
+      amountReceived: tendered,
+      grandTotal,
+    }),
     attributes: missingAttributes.length
       ? `Fill in ${missingAttributes.map((attribute) => attribute.label).join(', ')}.`
       : '',
@@ -164,7 +177,7 @@ export function PosCheckoutSheet({
         </View>
         <View style={styles.heroBreak}>
           <Text style={styles.heroBreakText}>Subtotal {formatCurrency(subTotal)}</Text>
-          {taxTotal > 0 ? <Text style={styles.heroBreakText}>VAT {formatCurrency(taxTotal)}</Text> : null}
+          {taxTotal > 0 ? <Text style={styles.heroBreakText}>{vatLabel} {formatCurrency(taxTotal)}</Text> : null}
           {value.discount > 0 ? (
             <Text style={styles.heroBreakText}>Discount -{formatCurrency(value.discount)}</Text>
           ) : null}
@@ -225,8 +238,10 @@ export function PosCheckoutSheet({
               placeholder="0"
               placeholderTextColor={colors.textSoft}
               style={styles.amountInput}
+              accessibilityLabel="Amount received"
             />
           </View>
+          <FieldError message={fields.errors.walkIn} />
 
           <View style={styles.chipRow}>
             {tenderOptions.map((option) => {
@@ -554,12 +569,14 @@ const createStyles = (colors: AppPalette) =>
       fontWeight: '800',
       paddingVertical: spacing.sm,
     },
-    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
     chip: {
       borderRadius: radius.pill,
       borderWidth: 1,
       borderColor: colors.border,
       backgroundColor: colors.backgroundAlt,
+      minHeight: 48,
+      justifyContent: 'center',
       paddingHorizontal: spacing.sm,
       paddingVertical: 8,
     },
