@@ -17,6 +17,7 @@ import {
   dueAmount,
   EMPTY_SERVICE_FILTERS,
   getServiceDeviceOrProblem,
+  getServiceAttachments,
   getServiceDisplay,
   getToneColors,
   isClosedStatus,
@@ -27,6 +28,7 @@ import {
   serviceTypeLabel,
   type ServiceFilters,
 } from '@/src/features/services/lib/service-view';
+import { ServicePhotoStrip } from '@/src/features/services/components/ServicePhotoStrip';
 import {
   ServiceFiltersSheet,
   type ServiceCreatorOption,
@@ -470,6 +472,7 @@ export default function ServicesScreen() {
                 </View>
 
                 {/* Specs / Device / Problem description */}
+                <ServicePhotoStrip uris={getServiceAttachments(service)} />
                 {specs ? (
                   <View style={[styles.specsBox, { backgroundColor: colors.backgroundAlt }]}>
                     <MaterialCommunityIcons name="wrench-outline" size={14} color={colors.accent} />

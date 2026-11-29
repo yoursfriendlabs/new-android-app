@@ -2,7 +2,8 @@ import { uploadsApi } from '@/src/api';
 import { ApiError } from '@/src/api/client';
 import { normalizeUploadResult, unwrapEntity } from '@/src/api/normalize';
 import { isRemoteAttachment } from '@/src/shared/lib/business';
-import { attachmentFileName, attachmentMimeType, completeUploadUrls, isImageAttachment } from '@/src/shared/lib/upload-files';
+import { env } from '@/src/shared/lib/env';
+import { absoluteMediaUrl, attachmentFileName, attachmentMimeType, completeUploadUrls, isImageAttachment, uploadKind } from '@/src/shared/lib/upload-files';
 export { isImageAttachment } from '@/src/shared/lib/upload-files';
 import {
   formatBytes,
@@ -62,10 +63,26 @@ async function prepareForUpload(uri: string) {
   return prepared;
 }
 
+function publishedUrl(url: string) {
+  return absoluteMediaUrl(url, env.apiBaseUrl);
+}
+
+function assertUploadable(uri: string, allowPdf: boolean) {
+  if (isRemoteAttachment(uri)) return;
+  const kind = uploadKind(uri);
+  if (kind === 'image' || (allowPdf && kind === 'pdf')) return;
+  throw new ApiError(
+    allowPdf
+      ? 'That file is not a picture or a PDF. Use a jpeg, png, webp, gif, heic, or pdf.'
+      : 'That file is not a picture. Use a jpeg, png, webp, gif, or heic.',
+  );
+}
+
 export async function uploadSingleAttachment(uri: string) {
   if (!uri || isRemoteAttachment(uri)) {
-    return uri;
+    return publishedUrl(uri);
   }
+  assertUploadable(uri, false);
 
   const prepared = await prepareForUpload(uri);
   const formData = new FormData();
@@ -75,11 +92,12 @@ export async function uploadSingleAttachment(uri: string) {
   if (!normalized.url) {
     throw new ApiError('The server did not return a link for that file. Please try again.');
   }
-  return normalized.url;
+  return publishedUrl(normalized.url);
 }
 
 export async function uploadAttachments(uris: string[]) {
-  const remote = uris.filter((uri) => isRemoteAttachment(uri));
+  uris.forEach((uri) => assertUploadable(uri, true));
+  const remote = uris.filter((uri) => isRemoteAttachment(uri)).map(publishedUrl);
   const local = uris.filter((uri) => !isRemoteAttachment(uri));
   if (!local.length) {
     return remote;
@@ -101,5 +119,5 @@ export async function uploadAttachments(uris: string[]) {
   const uploaded = completeUploadUrls(normalizedItems, Array.isArray(record.urls) ? record.urls : [], local.length);
 
   let uploadedIndex = 0;
-  return uris.map((uri) => isRemoteAttachment(uri) ? uri : uploaded[uploadedIndex++]);
+  return uris.map((uri) => isRemoteAttachment(uri) ? publishedUrl(uri) : publishedUrl(uploaded[uploadedIndex++]));
 }
