@@ -1,12 +1,14 @@
-import React, { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { router } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { usePalette } from '@/src/stores/theme-store';
 import { useThemedStyles } from '@/src/theme/use-themed-styles';
 import { radius, spacing, typography } from '@/src/theme';
 import type { AppPalette } from '@/src/theme/app-palette';
+import { banksApi } from '@/src/api';
+import { normalizeBank } from '@/src/api/normalize';
 import { useBanks } from '@/src/shared/hooks/useAppQueries';
 import { formatCurrency } from '@/src/shared/lib/format';
 import { useAuthStore } from '@/src/stores/auth-store';
@@ -73,6 +75,13 @@ export function PaymentMethodSelector({
   const styles = useThemedStyles(createStyles);
   const currency = useAuthStore((state) => state.businessProfile?.currencyCode) || 'NPR';
   const { data: banksData } = useBanks();
+  const queryClient = useQueryClient();
+  const [adding, setAdding] = useState(false);
+  const [savingBank, setSavingBank] = useState(false);
+  const [bankName, setBankName] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [openingBalance, setOpeningBalance] = useState('');
+  const [bankError, setBankError] = useState('');
 
   const activeAccounts = useMemo(
     () => (banksData ?? []).filter((b) => b.isActive),
@@ -206,34 +215,119 @@ export function PaymentMethodSelector({
         layout === 'grid' && styles.accountCardGrid,
         { borderColor: colors.border, backgroundColor: colors.backgroundAlt },
       ]}
-      onPress={() => router.push('/(app)/banks' as never)}
+      onPress={() => {
+        setBankError('');
+        setAdding(true);
+      }}
     >
       <MaterialCommunityIcons name="plus-circle-outline" size={20} color={colors.primary} />
       <Text style={[styles.addAccountLabel, { color: colors.primary }]}>+ Add Bank / Wallet</Text>
     </Pressable>
   );
 
+  async function saveBank() {
+    const name = bankName.trim();
+    if (!name) {
+      setBankError('Enter the bank name.');
+      return;
+    }
+    const amount = Number(String(openingBalance).replace(/,/g, '') || 0);
+    if (!Number.isFinite(amount)) {
+      setBankError('Opening balance must be a number.');
+      return;
+    }
+    try {
+      setSavingBank(true);
+      setBankError('');
+      const created = normalizeBank(await banksApi.create({
+        name,
+        accountNumber: accountNumber.trim(),
+        openingBalance: amount,
+        currentBalance: amount,
+        isActive: true,
+      }));
+      await queryClient.invalidateQueries({ queryKey: ['banks'] });
+      if (created.id) {
+        onChange('bank', created.id);
+        onBankChange?.(created.id);
+      }
+      setAdding(false);
+      setBankName('');
+      setAccountNumber('');
+      setOpeningBalance('');
+    } catch (error) {
+      setBankError(error instanceof Error ? error.message : 'Could not add that bank.');
+    } finally {
+      setSavingBank(false);
+    }
+  }
+
+  const bankForm = adding ? (
+    <View style={[styles.bankForm, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <Text style={[styles.fieldLabel, { color: colors.text }]}>Name</Text>
+      <TextInput
+        value={bankName}
+        onChangeText={setBankName}
+        placeholder="Bank or wallet name"
+        placeholderTextColor={colors.textSoft}
+        style={[styles.field, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+      />
+      <Text style={[styles.fieldLabel, { color: colors.text }]}>Account number</Text>
+      <TextInput
+        value={accountNumber}
+        onChangeText={setAccountNumber}
+        placeholder="Optional"
+        placeholderTextColor={colors.textSoft}
+        style={[styles.field, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+      />
+      <Text style={[styles.fieldLabel, { color: colors.text }]}>Opening balance</Text>
+      <TextInput
+        value={openingBalance}
+        onChangeText={setOpeningBalance}
+        keyboardType="decimal-pad"
+        placeholder="0"
+        placeholderTextColor={colors.textSoft}
+        style={[styles.field, styles.amountField, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+      />
+      {bankError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{bankError}</Text> : null}
+      <View style={styles.bankActions}>
+        <Pressable onPress={() => setAdding(false)} style={[styles.bankBtn, { borderColor: colors.border }]}>
+          <Text style={{ color: colors.text, fontWeight: '700' }}>Cancel</Text>
+        </Pressable>
+        <Pressable disabled={savingBank} onPress={() => void saveBank()} style={[styles.bankBtn, { backgroundColor: colors.primary }]}>
+          <Text style={{ color: colors.onPrimary, fontWeight: '700' }}>{savingBank ? 'Saving' : 'Save bank'}</Text>
+        </Pressable>
+      </View>
+    </View>
+  ) : null;
+
   if (layout === 'grid') {
     return (
-      <View style={styles.gridContainer}>
-        {renderCashOption()}
-        {activeAccounts.map(renderAccountOption)}
-        {renderAddAccountBtn()}
+      <View>
+        <View style={styles.gridContainer}>
+          {renderCashOption()}
+          {activeAccounts.map(renderAccountOption)}
+          {renderAddAccountBtn()}
+        </View>
+        {bankForm}
       </View>
     );
   }
 
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={styles.scrollContainer}
-    >
-      {renderCashOption()}
-      {activeAccounts.map(renderAccountOption)}
-      {renderAddAccountBtn()}
-    </ScrollView>
+    <View>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContainer}
+      >
+        {renderCashOption()}
+        {activeAccounts.map(renderAccountOption)}
+        {renderAddAccountBtn()}
+      </ScrollView>
+      {bankForm}
+    </View>
   );
 }
 
@@ -314,5 +408,39 @@ const createStyles = (colors: AppPalette) =>
     addAccountLabel: {
       fontSize: 11,
       fontWeight: '700',
+    },
+    bankForm: {
+      marginTop: spacing.sm,
+      borderWidth: 1,
+      borderRadius: radius.md,
+      padding: spacing.sm,
+      gap: 6,
+    },
+    fieldLabel: {
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    field: {
+      minHeight: 48,
+      borderWidth: 1,
+      borderRadius: radius.input,
+      paddingHorizontal: spacing.sm,
+      fontSize: 16,
+    },
+    amountField: {
+      textAlign: 'right',
+    },
+    bankActions: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+      marginTop: 4,
+    },
+    bankBtn: {
+      flex: 1,
+      minHeight: 48,
+      borderRadius: radius.input,
+      borderWidth: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
   });
