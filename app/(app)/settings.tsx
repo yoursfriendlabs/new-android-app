@@ -280,11 +280,17 @@ export default function SettingsScreen() {
       </SurfaceCard>
       ) : null}
 
+      {isPersonal ? (
+        <SurfaceCard title={t('billing.title')} subtitle={t('billing.freeForever')}>
+          <Text style={styles.helperText}>{t('billing.freeForever')}</Text>
+        </SurfaceCard>
+      ) : (
       <SurfaceCard title={t('billing.title')} subtitle={t('billing.settingsSubtitle')}>
         <Pressable style={styles.secondaryButton} onPress={() => router.push('/(app)/pricing')}>
           <Text style={styles.secondaryButtonLabel}>{t('billing.seePlans')}</Text>
         </Pressable>
       </SurfaceCard>
+      )}
 
       <SurfaceCard title={t('settings.security')} subtitle={t('settings.securitySubtitle')}>
         <Pressable style={styles.secondaryButton} onPress={() => router.push('/(app)/change-password')}>
