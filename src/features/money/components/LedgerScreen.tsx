@@ -76,7 +76,10 @@ export function LedgerScreen() {
   const toast = useToast();
   const styles = useThemedStyles(createStyles);
   const currency = useAuthStore((state) => state.businessProfile?.currencyCode) || 'NPR';
-  const businessName = useAuthStore((state) => state.businessProfile?.businessName) || 'PM';
+  const businessName = useAuthStore((state) => state.businessSettings?.companyName)
+    || useAuthStore((state) => state.businessProfile?.businessName)
+    || 'PM';
+  const ownerName = useAuthStore((state) => state.user?.name) || '';
   const businessProfile = useAuthStore((state) => state.businessProfile);
   const personal = isPersonalWorkspace({
     businessType: String(businessProfile?.businessType ?? ''),
@@ -119,7 +122,11 @@ export function LedgerScreen() {
   const partyToneColor = partyBalanceMeta ? getBalanceColor(partyBalanceMeta.tone, colors) : colors.text;
   const partyToneSoft = partyBalanceMeta ? getBalanceSoftColor(partyBalanceMeta.tone, colors) : colors.surface;
   const whatsappUrl = selectedParty
-    ? getPartyWhatsAppUrl(selectedParty, partyBalanceMeta?.tone === 'receive' ? partyBalanceMeta.absoluteAmount : 0)
+    ? getPartyWhatsAppUrl(
+        selectedParty,
+        partyBalanceMeta?.tone === 'receive' ? partyBalanceMeta.absoluteAmount : 0,
+        { name: businessName, owner: ownerName },
+      )
     : '';
 
   // Exports cover every matching row, not just the pages loaded on screen.

@@ -219,13 +219,21 @@ export function toWhatsAppDigits(phone?: string | null) {
   return digits;
 }
 
-export function getPartyWhatsAppUrl(party?: Party | null, dueAmount?: number) {
+export function getPartyWhatsAppUrl(
+  party?: Party | null,
+  dueAmount?: number,
+  shop?: { name?: string | null; owner?: string | null },
+) {
   const digits = toWhatsAppDigits(party?.phone);
   if (!digits) return '';
   const name = String(party?.name || 'there').trim();
+  const shopName = String(shop?.name || '').trim();
+  const owner = String(shop?.owner || '').trim();
+  const place = shopName || 'our shop';
+  const signed = owner ? `\n${owner}` : '';
   const message =
     dueAmount && dueAmount > 0
-      ? `Dear ${name},\nYour due amount is ${dueAmount}.\nThank you.`
-      : `Hello ${name},`;
+      ? `Dear ${name},\nYour due amount at ${place} is ${dueAmount}.\nThank you.${signed}`
+      : `Hello ${name},${shopName ? `\n${shopName}` : ''}${signed}`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
