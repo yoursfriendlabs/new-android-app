@@ -257,13 +257,14 @@ export default function ServiceCreateScreen() {
         selectionLimit: 5,
       });
       if (!result.canceled && result.assets?.length) {
+        const uploaded = await uploadAttachments(result.assets.map((asset) => asset.uri));
         draft.setValue((current) => ({
           ...current,
-          attachments: [...current.attachments, ...result.assets.map((asset) => asset.uri)],
+          attachments: [...current.attachments, ...uploaded.filter(Boolean)],
         }));
       }
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Could not open the file picker. Please try again.');
+      setFormError(resolveUploadMessage(error));
     }
   }
 
@@ -271,13 +272,14 @@ export default function ServiceCreateScreen() {
     try {
       const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
       if (!result.canceled && result.assets?.[0]?.uri) {
+        const uploaded = await uploadAttachments([result.assets[0].uri]);
         draft.setValue((current) => ({
           ...current,
-          attachments: [...current.attachments, result.assets[0].uri],
+          attachments: [...current.attachments, ...uploaded.filter(Boolean)],
         }));
       }
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Could not open the file picker. Please try again.');
+      setFormError(resolveUploadMessage(error));
     }
   }
 
