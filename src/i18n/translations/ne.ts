@@ -503,6 +503,7 @@ export const ne: TranslationDictionary = {
     title: 'योजनाहरू',
     settingsSubtitle: 'तपाईंको योजनामा के के छ हेर्नुहोस्।',
     seePlans: 'योजनाहरू हेर्नुहोस्',
+    freeForever: 'सधैँ निःशुल्क',
     currentPlan: 'तपाईंको योजना',
     yourPlan: 'हालको योजना',
     renews: '{{date}} मा नवीकरण',

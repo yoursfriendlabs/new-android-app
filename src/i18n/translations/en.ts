@@ -501,6 +501,7 @@ export const en = {
     title: 'Plans',
     settingsSubtitle: 'See what your plan includes.',
     seePlans: 'See plans',
+    freeForever: 'Free forever',
     currentPlan: 'Your plan',
     yourPlan: 'Current plan',
     renews: 'Renews {{date}}',
