@@ -55,7 +55,7 @@ export function ServiceLineSheet({
     description:
       !isPart && line ? requiredText(line.description, 'Say what was done on this line.') : '',
     quantity: line ? positiveNumber(line.quantity, 'Enter a quantity greater than zero.') : '',
-    unitPrice: line ? nonNegativeNumber(line.unitPrice, 'A rate cannot be negative.') : '',
+    unitPrice: line ? positiveNumber(line.unitPrice, 'Enter a price greater than zero.') : '',
     taxRate: line
       ? nonNegativeNumber(line.taxRate, 'A tax rate cannot be negative.') ||
         atMost(line.taxRate, 100, 'A tax rate cannot be over 100%.')
@@ -161,8 +161,8 @@ export function ServiceLineSheet({
             <View style={styles.col}>
               <FormField
                 label={`Rate (${currency === 'NPR' ? 'रू' : currency})`}
-                value={String(line.unitPrice)}
-                onChangeText={(value) => onChange({ ...line, unitPrice: Number(value || 0) })}
+                value={Number(line.unitPrice) > 0 ? String(line.unitPrice) : ''}
+                onChangeText={(value) => onChange({ ...line, unitPrice: value.trim() === '' ? 0 : Number(value) })}
                 keyboardType="numeric"
                 error={fields.errors.unitPrice}
               />

@@ -17,6 +17,8 @@ export interface EditableServiceLine {
   taxRate: number;
   /** Taken off this line before tax. Capped at quantity × price. */
   discount: number;
+  /** Primary units on hand when the product was picked. */
+  stockOnHand?: number;
 }
 
 export interface ServiceItemPayload {
@@ -127,9 +129,10 @@ export function applyProductToLine(line: EditableServiceLine, product: Product):
     description: keepDescription ? line.description : product.name,
     unitType: 'primary',
     conversionRate: 0,
-    unitPrice: toNumber(product.salePrice),
+    unitPrice: toNumber(product.salePrice) > 0 ? toNumber(product.salePrice) : 0,
     taxRate: toNumber(product.taxRate),
     discount: 0,
+    stockOnHand: product.stockOnHand,
   };
 }
 
@@ -149,9 +152,9 @@ export function applyUnitTypeToLine(
       conversionRate,
       unitPrice: secondaryPrice > 0
         ? secondaryPrice
-        : conversionRate > 0
+        : conversionRate > 0 && toNumber(product.salePrice) > 0
           ? round2(toNumber(product.salePrice) / conversionRate)
-          : toNumber(product.salePrice),
+          : 0,
     };
   }
   return { ...line, unitType, conversionRate: 0, unitPrice: toNumber(product.salePrice) };
@@ -195,8 +198,8 @@ export function findLineProblem(lines: EditableServiceLine[]): string | null {
     if (!(toNumber(line.quantity) > 0)) {
       return `Enter a quantity for "${lineLabel(line)}".`;
     }
-    if (toNumber(line.unitPrice) < 0) {
-      return `The rate for "${lineLabel(line)}" cannot be below zero.`;
+    if (!(toNumber(line.unitPrice) > 0)) {
+      return `Enter a price for "${lineLabel(line)}".`;
     }
     const gross = toNumber(line.quantity) * toNumber(line.unitPrice);
     if (toNumber(line.discount) > gross + 0.009) {
@@ -204,6 +207,20 @@ export function findLineProblem(lines: EditableServiceLine[]): string | null {
     }
     if (line.itemType === 'part' && line.unitType === 'secondary' && !(toNumber(line.conversionRate) > 0)) {
       return `"${lineLabel(line)}" has no conversion rate for its second unit.`;
+    }
+  }
+
+  const used = new Map<string, number>();
+  for (const line of lines) {
+    if (line.itemType !== 'part' || !line.productId) continue;
+    const primary = line.unitType === 'secondary' && toNumber(line.conversionRate) > 0
+      ? toNumber(line.quantity) / toNumber(line.conversionRate)
+      : toNumber(line.quantity);
+    const next = (used.get(line.productId) ?? 0) + primary;
+    used.set(line.productId, next);
+    const stock = line.stockOnHand;
+    if (stock !== undefined && stock !== null && next > Number(stock) + 0.0001) {
+      return `Not enough stock for "${lineLabel(line)}".`;
     }
   }
   return null;

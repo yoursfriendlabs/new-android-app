@@ -6,7 +6,7 @@ export function serviceDraftLineErrors(line: DraftServiceLine) {
     product: line.itemType === 'part' && !line.product?.id ? 'Pick the product from stock.' : '',
     description: line.itemType === 'labor' ? requiredText(line.description, 'Say what was done on this line.') : '',
     quantity: positiveNumber(line.quantity, 'Enter a quantity greater than zero.'),
-    unitPrice: nonNegativeNumber(line.unitPrice, 'A rate cannot be negative.'),
+    unitPrice: positiveNumber(line.unitPrice, 'Enter a price greater than zero.'),
     taxRate: nonNegativeNumber(line.taxRate, 'A tax rate cannot be negative.') ||
       atMost(line.taxRate, 100, 'A tax rate cannot be over 100%.'),
     discount: nonNegativeNumber(line.discount ?? 0, 'A discount cannot be negative.') ||
