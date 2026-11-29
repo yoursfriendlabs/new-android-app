@@ -1,8 +1,9 @@
+import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import NetInfo from '@react-native-community/netinfo';
 import { StatusBar } from 'expo-status-bar';
 import type { PropsWithChildren } from 'react';
-import { useEffect, useRef } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -128,6 +129,15 @@ function SessionStateBridge() {
     }
     previousBusinessId.current = businessId;
   }, [businessId, queryClient, status]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active' && useAuthStore.getState().status === 'signed-in') {
+        void queryClient.invalidateQueries();
+      }
+    });
+    return () => subscription.remove();
+  }, [queryClient]);
 
   return null;
 }
