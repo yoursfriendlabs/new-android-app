@@ -2,7 +2,7 @@
   "expo": {
     "name": "PM",
     "slug": "pasalmanager",
-    "version": "1.5.4",
+    "version": "1.5.5",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "pasalmanager",
@@ -23,7 +23,7 @@
       "softwareKeyboardLayoutMode": "resize",
       "predictiveBackGestureEnabled": false,
       "package": "com.yoursfriend.pasalmanager",
-      "versionCode": 4,
+      "versionCode": 5,
       "permissions": [
         "READ_CONTACTS",
         "POST_NOTIFICATIONS",
