@@ -441,17 +441,30 @@ export default function PosScreen() {
     queryClient,
   ]);
 
-  function toggleItemUnit(productId: string, unitType: 'primary' | 'secondary') {
-    const line = value.items.find((item) => item.productId === productId);
-    if (!line || submission.isBusy()) return;
+  function toggleItemUnit(
+    productId: string,
+    unitType: 'primary' | 'secondary',
+    fromUnit: 'primary' | 'secondary' = 'primary',
+  ) {
+    const line = value.items.find((item) => item.productId === productId && (item.unitType || 'primary') === fromUnit);
+    if (!line || submission.isBusy() || (line.unitType || 'primary') === unitType) return;
     const next = changeCartUnit(line, unitType);
     const product = (products ?? []).find((item) => item.id === productId);
     const available = product ? sellableStock(product) : line.stockOnHand;
-    if (!(product && isServiceProduct(product)) && available !== undefined && primaryQuantity(next) > available) {
-      toast.error(`Only ${available} ${line.primaryUnit || 'units'} available. Reduce the quantity first.`);
-      return;
-    }
-    setValue((current) => ({ ...current, items: current.items.map((item) => item.productId === productId ? next : item) }));
+    setValue((current) => {
+      const rest = current.items.filter((item) => item !== line);
+      const twin = rest.find((item) => item.productId === productId && (item.unitType || 'primary') === unitType);
+      const merged = twin ? { ...twin, quantity: twin.quantity + next.quantity } : next;
+      const proposed = twin ? rest.map((item) => (item === twin ? merged : item)) : [...rest, next];
+      const used = proposed
+        .filter((item) => item.productId === productId)
+        .reduce((sum, item) => sum + primaryQuantity(item), 0);
+      if (!(product && isServiceProduct(product)) && available !== undefined && used > available) {
+        toast.error(`Only ${available} ${line.primaryUnit || 'units'} available. Reduce the quantity first.`);
+        return current;
+      }
+      return { ...current, items: proposed };
+    });
   }
 
   useFocusEffect(

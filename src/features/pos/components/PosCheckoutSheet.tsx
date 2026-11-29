@@ -30,7 +30,7 @@ interface PosCheckoutSheetProps {
   visible: boolean;
   busy?: boolean;
   savingMode?: 'save' | 'print' | null;
-  onToggleUnit: (productId: string, unitType: 'primary' | 'secondary') => void;
+  onToggleUnit: (productId: string, unitType: 'primary' | 'secondary', fromUnit: 'primary' | 'secondary') => void;
   cafeMode?: boolean;
   /** A dine-in table can stay due with no customer. A walk-in cannot. */
   allowUnpaidWalkIn?: boolean;
@@ -303,7 +303,7 @@ export function PosCheckoutSheet({
               {hasSecondaryUnit(item) ? (
                 <SegmentedTabs
                   value={item.unitType || 'primary'}
-                  onChange={(unitType) => onToggleUnit(item.productId, unitType)}
+                  onChange={(unitType) => onToggleUnit(item.productId, unitType as 'primary' | 'secondary', item.unitType || 'primary')}
                   options={[
                     { label: item.primaryUnit || 'Primary', value: 'primary' },
                     { label: item.secondaryUnit || 'Secondary', value: 'secondary' },

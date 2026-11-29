@@ -1,6 +1,6 @@
 import { Alert } from 'react-native';
 
-import { isServiceProduct, primaryQuantity, sellableStock as sellableOf, toCartLine } from '@/src/features/pos/lib/cart-line';
+import { isServiceProduct, lineUnit, primaryQuantity, reservedPrimary, sellableStock as sellableOf, toCartLine } from '@/src/features/pos/lib/cart-line';
 import type { Product } from '@/src/types/models';
 import type { PosDraft } from '@/src/types/forms';
 
@@ -31,17 +31,26 @@ export function usePosCart(
     }
 
     setValue((current) => {
-      const existing = current.items.find((item) => item.productId === productId);
+      const existing = current.items.find((item) => item.productId === productId && lineUnit(item) === 'primary');
       let items = current.items;
 
       if (!existing && direction === 'add') {
-        items = [...current.items, toCartLine(product, 1)];
+        const next = toCartLine(product, 1);
+        if (!isServiceProduct(product) && reservedPrimary(current.items, productId) + primaryQuantity(next) > sellableStock) {
+          Alert.alert(
+            'Insufficient sellable stock',
+            `Only ${sellableStock} ${product.primaryUnit || 'units'} of non-expired stock available.`,
+          );
+          return current;
+        }
+        items = [...current.items, next];
       } else if (existing) {
         const nextQty = existing.quantity + (direction === 'add' ? 1 : -1);
+        const others = reservedPrimary(current.items, productId, { unitType: 'primary' });
         if (
           direction === 'add' &&
           !isServiceProduct(product) &&
-          primaryQuantity(existing, nextQty) > sellableStock
+          others + primaryQuantity(existing, nextQty) > sellableStock
         ) {
           Alert.alert(
             'Insufficient sellable stock',
@@ -56,7 +65,7 @@ export function usePosCart(
 
         items = current.items
           .map((item) =>
-            item.productId === productId
+            item.productId === productId && lineUnit(item) === 'primary'
               ? {
                   ...item,
                   quantity: Math.max(nextQty, 0),
@@ -80,13 +89,14 @@ export function usePosCart(
     const sellableStock = sellableOf(product);
 
     setValue((current) => {
-      const existing = current.items.find((item) => item.productId === productId);
+      const existing = current.items.find((item) => item.productId === productId && lineUnit(item) === 'primary');
       const line = existing ?? toCartLine(product, 0);
+      const others = reservedPrimary(current.items, productId, { unitType: 'primary' });
 
       if (
         quantity > 0 &&
         !isServiceProduct(product) &&
-        primaryQuantity(line, quantity) > sellableStock
+        others + primaryQuantity(line, quantity) > sellableStock
       ) {
         Alert.alert(
           'Insufficient sellable stock',
@@ -97,13 +107,18 @@ export function usePosCart(
 
       if (quantity <= 0) {
         if (existing?.saleItemId) onLineRemoved?.(existing.saleItemId);
-        return { ...current, items: current.items.filter((item) => item.productId !== productId) };
+        return {
+          ...current,
+          items: current.items.filter((item) => !(item.productId === productId && lineUnit(item) === 'primary')),
+        };
       }
 
       return {
         ...current,
         items: existing
-          ? current.items.map((item) => (item.productId === productId ? { ...item, quantity } : item))
+          ? current.items.map((item) =>
+              item.productId === productId && lineUnit(item) === 'primary' ? { ...item, quantity } : item,
+            )
           : [...current.items, { ...line, quantity }],
       };
     });
