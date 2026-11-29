@@ -20,6 +20,8 @@ interface ProductCardProps {
   /** A quantity typed into the box between minus and plus. */
   onSetQuantity: (quantity: number) => void;
   onInfo?: () => void;
+  /** The other unit already on the bill, such as "+1 Box". */
+  otherUnitNote?: string;
 }
 
 function getStockTone(stockOnHand: number | undefined, colors: AppPalette, t: (k: string) => string) {
@@ -33,7 +35,7 @@ function getStockTone(stockOnHand: number | undefined, colors: AppPalette, t: (k
   return { label: t('inventory.inStock'), backgroundColor: colors.successSoft, color: colors.success };
 }
 
-export function ProductCard({ onAdd, onInfo, onSetQuantity, onSubtract, product, quantity }: ProductCardProps) {
+export function ProductCard({ onAdd, onInfo, onSetQuantity, onSubtract, otherUnitNote, product, quantity }: ProductCardProps) {
   const add = () => {
     haptics.selection();
     onAdd();
@@ -119,6 +121,11 @@ export function ProductCard({ onAdd, onInfo, onSetQuantity, onSubtract, product,
         <Text numberOfLines={2} style={[styles.cleanTitle, { color: colors.text }]}>
           {product.name}
         </Text>
+        {otherUnitNote ? (
+          <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+            {otherUnitNote}
+          </Text>
+        ) : null}
         {hasExpired ? (
           <Text style={{ fontSize: 10, color: colors.danger, fontWeight: '700' }}>
             {expiredQty} expired

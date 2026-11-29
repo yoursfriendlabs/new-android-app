@@ -15,6 +15,7 @@ export interface CartLineDraft {
   primaryUnit?: string;
   secondaryUnit?: string;
   secondaryConversionRate?: number;
+  secondarySalePrice?: number;
   categoryName?: string;
   stockOnHand?: number;
   quantity: number;

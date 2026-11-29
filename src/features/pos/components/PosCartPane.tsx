@@ -27,7 +27,7 @@ interface PosCartPaneProps {
   onAdd: (productId: string) => void;
   onSubtract: (productId: string) => void;
   onSetQuantity: (productId: string, quantity: number) => void;
-  onToggleUnit: (productId: string, unitType: 'primary' | 'secondary') => void;
+  onToggleUnit: (productId: string, unitType: 'primary' | 'secondary', fromUnit: 'primary' | 'secondary') => void;
   onCheckout: () => void;
   /** Cafes keep the order open instead of charging straight away. */
   secondaryLabel?: string;
@@ -136,7 +136,7 @@ export function PosCartPane({
                       style={[styles.unitChip, unit.active && styles.unitChipActive]}
                       onPress={() => {
                         haptics.selection();
-                        onToggleUnit(item.productId, unit.type);
+                        onToggleUnit(item.productId, unit.type, item.unitType || 'primary');
                       }}>
                       <Text variant="caption" tone={unit.active ? 'onPrimary' : 'muted'}>
                         {unit.label}

@@ -112,12 +112,21 @@ export function PosProductGrid({
           )
         }
         renderItem={({ item }) => {
-          const quantity = cartItems.find((cartItem) => cartItem.productId === item.id)?.quantity ?? 0;
+          const primary = cartItems.find(
+            (cartItem) => cartItem.productId === item.id && (cartItem.unitType || 'primary') === 'primary',
+          );
+          const other = cartItems.find(
+            (cartItem) => cartItem.productId === item.id && cartItem.unitType === 'secondary',
+          );
+          const otherNote = other
+            ? `+${other.quantity} ${other.unit || other.secondaryUnit || 'other'}`
+            : undefined;
           return (
             <View style={styles.gridItem}>
               <ProductCard
                 product={item}
-                quantity={quantity}
+                quantity={primary?.quantity ?? 0}
+                otherUnitNote={otherNote}
                 onAdd={() => onAdd(item.id)}
                 onSubtract={() => onSubtract(item.id)}
                 onSetQuantity={(quantity) => onSetQuantity(item.id, quantity)}
